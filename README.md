@@ -21,11 +21,37 @@ When no usable comb path exists and `z_hop_when_blocked` is enabled, it emits a 
 
 ## Install
 
-1. Create a folder in your OrcaSlicer plugin directory:
-   `data_dir()/orca_plugins/comb-mode/`
-2. Copy `comb_plugin.py` into that folder.
-3. Restart OrcaSlicer and enable the plugin from **Plugins**.
-4. Use the capability's **Config** tab to edit the JSON settings.
+### Windows
+
+1. Download `comb_plugin.py`:
+   https://github.com/Nandaje/orcaslicer-combing/raw/main/comb_plugin.py
+2. Open this folder in File Explorer:
+   ```text
+   %APPDATA%\OrcaSlicer\orca_plugins
+   ```
+   If the folder does not exist, create it.
+3. Create a subfolder:
+   ```text
+   comb-mode
+   ```
+4. Put `comb_plugin.py` inside so the final path is:
+   ```text
+   %APPDATA%\OrcaSlicer\orca_plugins\comb-mode\comb_plugin.py
+   ```
+5. Restart OrcaSlicer.
+6. Open **Plugins**, find **Comb Mode (Cura-style)**, and enable it.
+7. Open its **Config** tab and set the JSON settings. Suggested starting configuration:
+   ```json
+   {
+     "combing_mode": "all",
+     "travel_avoid_distance": 2.0,
+     "max_comb_distance": 30.0,
+     "min_travel_distance": 1.5,
+     "z_hop_when_blocked": false,
+     "z_hop_height": 0.4
+   }
+   ```
+8. Slice and export G-code. The plugin runs during export.
 
 ## Development
 
