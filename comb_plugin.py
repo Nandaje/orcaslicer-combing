@@ -6,7 +6,7 @@
 # name = "Comb Mode (Cura-style)"
 # description = "Approximate Cura combing: rewrites travel moves to follow already-printed wall paths instead of crossing the part. Runs at the G-code post-processing seam."
 # author = "Nandaje"
-# version = "1.0.0"
+# version = "1.1.1"
 # ///
 """Cura-style combing for OrcaSlicer, implemented as a G-code post-processor.
 
@@ -40,10 +40,18 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 
 _MOVE_RE = re.compile(r"^(G0|G1)\s", re.IGNORECASE)
-_WORD_RE = re.compile(r"([A-Za-z])([-+]?\d+(?:\.\d+)?)")
+_ARC_RE = re.compile(r"^(G2|G3)\s", re.IGNORECASE)
+_WORD_RE = re.compile(r"([A-Za-z])([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 _TYPE_RE = re.compile(r"^;\s*TYPE:\s*(.+?)\s*$", re.IGNORECASE)
 _LAYER_RE = re.compile(r"^;\s*(?:LAYER_CHANGE|LAYER:)", re.IGNORECASE)
-_Z_RE = re.compile(r"^;\s*Z:\s*([-+]?\d+(?:\.\d+)?)", re.IGNORECASE)
+_Z_RE = re.compile(r"^;\s*Z:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", re.IGNORECASE)
+_WIPE_START_RE = re.compile(r"^;\s*WIPE_START\b", re.IGNORECASE)
+_WIPE_END_RE = re.compile(r"^;\s*WIPE_END\b", re.IGNORECASE)
+_G90_RE = re.compile(r"^G90\b", re.IGNORECASE)
+_G91_RE = re.compile(r"^G91\b", re.IGNORECASE)
+_M82_RE = re.compile(r"^M82\b", re.IGNORECASE)
+_M83_RE = re.compile(r"^M83\b", re.IGNORECASE)
+_G92_RE = re.compile(r"^G92\b", re.IGNORECASE)
 
 WALL_TYPES = {"external wall", "outer wall", "inner wall", "wall", "perimeter", "external perimeter", "thin wall"}
 OUTER_TYPES = {"external wall", "outer wall", "external perimeter"}
@@ -52,11 +60,15 @@ OUTER_TYPES = {"external wall", "outer wall", "external perimeter"}
 @dataclass
 class Segment:
     """One straight move."""
-    kind: str          # 'travel' or 'extrude'
+    kind: str          # 'travel', 'extrude', or 'other'
     start: tuple       # (x, y)
     end: tuple
-    line: str          # original G-code line (travel) — kept for fallback
+    line: str          # original G-code line — kept for fallback
     ftype: str = ""    # ;TYPE: feature active when the move was emitted
+    src_index: int = -1
+    z_before: float = 0.0
+    z_after: float = 0.0
+    can_comb: bool = True
 
 
 @dataclass
@@ -114,22 +126,47 @@ def comb_along_polyline(poly, start, end, max_snap=8.0):
 # ---------------------------------------------------------------------------
 
 def parse_gcode(lines):
-    """Split G-code into per-layer move lists, tracking feature types."""
+    """Split G-code into per-layer move lists, tracking feature types and modal state."""
     layers = []
     x = y = 0.0
     z = 0.0
+    e_pos = 0.0
     ftype = ""
     cur = None
+    relative_xyz = False
+    relative_e = True
+    in_wipe = False
+
+    has_layer_markers = any(_LAYER_RE.match(l.rstrip("\r\n")) for l in lines)
+    has_z_comments = any(_Z_RE.match(l.rstrip("\r\n")) for l in lines)
+    in_body = not has_layer_markers
+
+    def start_layer(zz):
+        nonlocal cur
+        cur = Layer(z=zz)
+        layers.append(cur)
+        return cur
 
     def ensure_layer(zz):
         nonlocal cur
-        if cur is None or abs(cur.z - zz) > 1e-6:
-            cur = Layer(z=zz)
-            layers.append(cur)
+        if cur is None:
+            return start_layer(zz)
+        if not has_layer_markers and not has_z_comments and abs(cur.z - zz) > 1e-6:
+            return start_layer(zz)
         return cur
 
-    for raw in lines:
-        line = raw.rstrip("\n")
+    for idx, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
+        if _LAYER_RE.match(line):
+            in_body = True
+            start_layer(z)
+            continue
+        if _WIPE_START_RE.match(line):
+            in_wipe = True
+            continue
+        if _WIPE_END_RE.match(line):
+            in_wipe = False
+            continue
         mtype = _TYPE_RE.match(line)
         if mtype:
             ftype = mtype.group(1).strip().lower()
@@ -137,20 +174,111 @@ def parse_gcode(lines):
         mz = _Z_RE.match(line)
         if mz:
             z = float(mz.group(1))
+            if cur is not None and not cur.moves:
+                cur.z = z
+            elif not has_layer_markers:
+                if cur is None or abs(cur.z - z) > 1e-6:
+                    start_layer(z)
             continue
-        m = _MOVE_RE.match(line)
+
+        code = line.split(";", 1)[0].strip()
+        if not code:
+            continue
+
+        if _G90_RE.match(code):
+            relative_xyz = False
+            continue
+        if _G91_RE.match(code):
+            relative_xyz = True
+            continue
+        if _M82_RE.match(code):
+            relative_e = False
+            continue
+        if _M83_RE.match(code):
+            relative_e = True
+            continue
+        if _G92_RE.match(code):
+            words = {k.upper(): float(v) for k, v in _WORD_RE.findall(code)}
+            if "E" in words:
+                e_pos = words["E"]
+            if "X" in words:
+                x = words["X"]
+            if "Y" in words:
+                y = words["Y"]
+            if "Z" in words:
+                z = words["Z"]
+            continue
+
+        if _ARC_RE.match(code):
+            words = {k.upper(): float(v) for k, v in _WORD_RE.findall(code)}
+            if relative_xyz:
+                x += words.get("X", 0.0)
+                y += words.get("Y", 0.0)
+                z += words.get("Z", 0.0)
+            else:
+                x = words.get("X", x)
+                y = words.get("Y", y)
+                z = words.get("Z", z)
+            if "E" in words and not relative_e:
+                e_pos = words["E"]
+            continue
+
+        m = _MOVE_RE.match(code)
         if not m:
             continue
-        words = dict((k.upper(), float(v)) for k, v in _WORD_RE.findall(line))
-        nx = words.get("X", x)
-        ny = words.get("Y", y)
-        if "Z" in words:
-            z = words["Z"]
-        e = words.get("E", 0.0)
-        kind = "extrude" if e > 0 else "travel"
-        seg = Segment(kind=kind, start=(x, y), end=(nx, ny), line=line, ftype=ftype)
-        ensure_layer(z).moves.append(seg)
-        x, y = nx, ny
+
+        words = {k.upper(): float(v) for k, v in _WORD_RE.findall(code)}
+        has_xy = ("X" in words) or ("Y" in words)
+        has_z = "Z" in words
+        has_e = "E" in words
+
+        if relative_xyz:
+            nx = x + words.get("X", 0.0)
+            ny = y + words.get("Y", 0.0)
+            nz = z + words.get("Z", 0.0)
+        else:
+            nx = words.get("X", x)
+            ny = words.get("Y", y)
+            nz = words.get("Z", z)
+
+        if has_e:
+            if relative_e:
+                de = words["E"]
+            else:
+                de = words["E"] - e_pos
+                e_pos = words["E"]
+        else:
+            de = 0.0
+
+        if de > 0:
+            kind = "extrude"
+        elif has_xy and not has_e:
+            kind = "travel"
+        else:
+            kind = "other"
+
+        z_changed = has_z and abs(nz - z) > 1e-6
+        can_comb = (
+            kind == "travel"
+            and in_body
+            and not relative_xyz
+            and not in_wipe
+            and not z_changed
+            and ftype != "custom"
+        )
+        seg = Segment(
+            kind=kind,
+            start=(x, y),
+            end=(nx, ny),
+            line=line,
+            ftype=ftype,
+            src_index=idx,
+            z_before=z,
+            z_after=nz,
+            can_comb=can_comb,
+        )
+        ensure_layer(nz).moves.append(seg)
+        x, y, z = nx, ny, nz
     return layers
 
 
@@ -194,7 +322,7 @@ def comb_layers(layers, cfg):
     for li, layer in enumerate(layers):
         groups = build_wall_polylines(layer)
         for mi, seg in enumerate(layer.moves):
-            if seg.kind != "travel":
+            if seg.kind != "travel" or not seg.can_comb:
                 continue
             if _dist(seg.start, seg.end) < min_travel:
                 stats["too_short"] += 1
@@ -219,7 +347,7 @@ def comb_layers(layers, cfg):
                 if best is None or length < best[1]:
                     best = (path, length)
             if best is None:
-                if z_hop:
+                if z_hop and abs(seg.z_before - layer.z) <= 1e-6:
                     replacements[(li, mi)] = [
                         f"G1 Z{layer.z + z_hop_h:.3f} F7200 ; comb z-hop up",
                         seg.line,
@@ -240,7 +368,8 @@ def comb_layers(layers, cfg):
 
 
 def _extract_feed(line):
-    m = re.search(r"F(\d+(?:\.\d+)?)", line, re.IGNORECASE)
+    code = line.split(";", 1)[0]
+    m = re.search(r"F(\d+(?:\.\d+)?|\.\d+)", code, re.IGNORECASE)
     return float(m.group(1)) if m else None
 
 
@@ -250,22 +379,11 @@ def process_gcode_text(text, cfg):
     layers = parse_gcode(lines)
     stats, repl = comb_layers(layers, cfg)
 
-    # Map each travel segment back to its source line index.
-    # parse_gcode consumed only move lines; re-walk to align indices.
-    move_indices = []
-    for i, line in enumerate(lines):
-        if _MOVE_RE.match(line):
-            move_indices.append(i)
-
-    # Rebuild per-layer move index mapping.
-    k = 0
     out = list(lines)
     for li, layer in enumerate(layers):
         for mi, seg in enumerate(layer.moves):
-            src = move_indices[k]
-            k += 1
-            if (li, mi) in repl:
-                out[src] = "\n".join(repl[(li, mi)])
+            if (li, mi) in repl and seg.src_index >= 0:
+                out[seg.src_index] = "\n".join(repl[(li, mi)])
     return "\n".join(out) + "\n", stats
 
 
