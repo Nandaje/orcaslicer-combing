@@ -45,8 +45,8 @@ _TYPE_RE = re.compile(r"^;\s*TYPE:\s*(.+?)\s*$", re.IGNORECASE)
 _LAYER_RE = re.compile(r"^;\s*(?:LAYER_CHANGE|LAYER:)", re.IGNORECASE)
 _Z_RE = re.compile(r"^;\s*Z:\s*([-+]?\d+(?:\.\d+)?)", re.IGNORECASE)
 
-WALL_TYPES = {"external wall", "outer wall", "inner wall", "wall", "perimeter"}
-OUTER_TYPES = {"external wall", "outer wall"}
+WALL_TYPES = {"external wall", "outer wall", "inner wall", "wall", "perimeter", "external perimeter", "thin wall"}
+OUTER_TYPES = {"external wall", "outer wall", "external perimeter"}
 
 
 @dataclass
@@ -204,6 +204,9 @@ def comb_layers(layers, cfg):
                 if mode == "not_in_outermost_wall" and ftype in OUTER_TYPES:
                     continue
                 candidates.extend(polys)
+            if not candidates and mode == "not_in_outermost_wall":
+                for ftype in OUTER_TYPES:
+                    candidates.extend(groups.get(ftype, ()))
             best = None
             for poly in candidates:
                 res = comb_along_polyline(poly, seg.start, seg.end,
