@@ -1,77 +1,134 @@
-# orcaslicer-combing
+# 🐋 orcaslicer-combing (Comb Mode for OrcaSlicer)
 
-**Comb Mode (Cura-style)** — an OrcaSlicer Python plugin that approximates Cura's combing behavior at the exported G-code seam.
+[![Plugin Version](https://img.shields.io/badge/Plugin-v1.1.1-29ABE2?style=flat-square)](https://github.com/Nandaje/orcaslicer-combing/blob/main/CHANGELOG.md)
+[![For OrcaSlicer](https://img.shields.io/badge/For-OrcaSlicer-009688?style=flat-square)](https://github.com/OrcaSlicer/OrcaSlicer)
+[![Inspired by Cura](https://img.shields.io/badge/Inspired_by-UltiMaker_Cura-0066CC?style=flat-square)](https://github.com/Ultimaker/Cura)
+[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square)](https://www.python.org/)
 
-## What it does
+**orcaslicer-combing (`v1.1.1`)** is a Python G-code post-processing plugin for **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** that brings **[UltiMaker Cura](https://github.com/Ultimaker/Cura)-style Combing Mode** to OrcaSlicer. It hooks into the `psGCodePostProcess` slicing pipeline seam, reconstructs wall polylines per layer from emitted extrusion moves, and reroutes straight travel moves along already-printed walls instead of crossing open spaces.
 
-OrcaSlicer has no combing in its path planner. This plugin runs at the `psGCodePostProcess` pipeline seam, reconstructs wall polylines per layer from the emitted extrusion moves, and rewrites straight travel moves into paths that follow already-printed wall geometry.
+> 🧵 **Why `orcaslicer-combing`?**
+> OrcaSlicer has no native combing in its path planner, and **Avoid crossing wall** often still cuts across open spaces on hollow, thin-walled, or 1-wall prints (such as 3D-printed RC plane airfoils). This plugin reroutes travels directly along printed wall paths to prevent stringing and blobs.
+>
+> 💡 **Single-Wall Tip (Airfoils / 1-Wall Prints):**
+> For best results on single-wall models, set **Wall generator** to **Classic** and enable **Detect thin wall** in OrcaSlicer.
 
-When no usable comb path exists and `z_hop_when_blocked` is enabled, it emits a small Z-hop around the travel move instead.
+## 📸 Preview
 
-## Settings
+<p align="center">
+  <img src="docs/single-wall-combing.jpg" alt="Single-wall combing result in OrcaSlicer" width="600" />
+</p>
+
+---
+
+## ✨ Features
+
+- **Cura-Style Combing Modes**: Supports `all`, `not_in_outermost_wall`, and `off` (`retraction_combing` equivalents).
+- **Single-Wall Fallback**: Automatically falls back to outer wall polylines when inner walls are absent — ideal for 1-wall 3D-printed aircraft airfoils and ribs.
+- **OrcaSlicer G-code Aware (`v1.1.1`)**:
+  - Parses OrcaSlicer's leading-dot floats (`E.00265`, `E-.255`, `Z.2`, `Z.6`) and strips inline `;` comments safely.
+  - Splits layers strictly on `;LAYER_CHANGE` / `;LAYER:` so Z-hops never fragment layers.
+  - Preserves Z-changing travels (`G1 X... Y... Z...`), wipe moves (`;WIPE_START`..`;WIPE_END`), `G91` relative moves, `G2`/`G3` arcs, and start/end G-code (`;TYPE:Custom`).
+- **Optional Z-Hop Fallback**: Emits a clean vertical Z-hop (`z_hop_when_blocked`) when no comb path is within `max_comb_distance` (while respecting OrcaSlicer's own Z-hops, including Spiral Z-hop).
+- **Zero External Dependencies**: Pure Python standard library with a standalone unit test suite.
+
+---
+
+## ⚙️ Settings & Configuration
 
 | Key | Default | Meaning |
-|---|---|---|
+| :--- | :--- | :--- |
 | `combing_mode` | `all` | `all`, `not_in_outermost_wall`, `off` |
-| `travel_avoid_distance` | `2.0` | Search margin used when snapping travel endpoints to walls |
+| `travel_avoid_distance` | `2.0` | Search margin (mm) used when snapping travel endpoints to walls |
 | `max_comb_distance` | `30.0` | Maximum allowed detour length in mm |
-| `min_travel_distance` | `1.5` | Travels shorter than this are left alone |
-| `z_hop_when_blocked` | `false` | Add a Z hop if no comb path is found |
+| `min_travel_distance` | `1.5` | Travels shorter than this (mm) are left alone |
+| `z_hop_when_blocked` | `false` | Add a vertical Z-hop if no comb path is found (leave `false` if using OrcaSlicer's Spiral Z-hop) |
 | `z_hop_height` | `0.4` | Z-hop height in mm |
 
-## Install
+Suggested starting JSON configuration in OrcaSlicer's plugin **Config** tab:
+
+```json
+{
+  "combing_mode": "all",
+  "travel_avoid_distance": 2.0,
+  "max_comb_distance": 30.0,
+  "min_travel_distance": 1.5,
+  "z_hop_when_blocked": false,
+  "z_hop_height": 0.4
+}
+```
+
+---
+
+## 📦 Releases & Version Reference
+
+See [**CHANGELOG.md**](CHANGELOG.md) for full details.
+
+| Plugin Release | Date | Key Highlights |
+| :--- | :--- | :--- |
+| **`v1.1.1`** *(Latest)* | 2026-12-11 | Fixed OrcaSlicer leading-dot float parsing (`E.05`, `Z.2`), fixed Z-hop layer splitting, preserved Z-changing travels/wipes/arcs/`G91`/start-end G-code, added multi-layer unit tests |
+| `v1.1.0` | 2026-12-05 | Single-wall fallback for `not_in_outermost_wall`, added `external perimeter` & `thin wall` feature types, added `DOCUMENTATION.md` and single-wall tests |
+| `v1.0.0` | 2026-12-05 | Initial Cura-style G-code post-processing combing plugin for OrcaSlicer (`psGCodePostProcess`) |
+
+---
+
+## 📥 Installation
 
 ### Windows
 
 1. Download `comb_plugin.py`:
    https://github.com/Nandaje/orcaslicer-combing/raw/main/comb_plugin.py
-2. Open this folder in File Explorer:
+2. Open this folder in File Explorer (create it if it doesn't exist):
    ```text
    %APPDATA%\OrcaSlicer\orca_plugins
    ```
-   If the folder does not exist, create it.
-3. Create a subfolder:
-   ```text
-   comb-mode
-   ```
-4. Put `comb_plugin.py` inside so the final path is:
+3. Create a subfolder named `comb-mode` and place `comb_plugin.py` inside:
    ```text
    %APPDATA%\OrcaSlicer\orca_plugins\comb-mode\comb_plugin.py
    ```
-5. Restart OrcaSlicer.
-6. Open **Plugins**, find **Comb Mode (Cura-style)**, and enable it.
-7. Open its **Config** tab and set the JSON settings. Suggested starting configuration:
-   ```json
-   {
-     "combing_mode": "all",
-     "travel_avoid_distance": 2.0,
-     "max_comb_distance": 30.0,
-     "min_travel_distance": 1.5,
-     "z_hop_when_blocked": false,
-     "z_hop_height": 0.4
-   }
-   ```
-8. Slice and export G-code. The plugin runs during export.
+4. Restart OrcaSlicer.
+5. Open **Plugins**, find **Comb Mode (Cura-style)**, and enable it.
+6. Open its **Config** tab and paste the JSON settings above.
+7. Slice and export G-code — the plugin runs automatically during export.
+   - To confirm combing was applied, open the exported `.gcode` in a text editor and search for `; comb` (or `; comb z-hop`).
 
-## Development
+---
 
-Run the tests:
+## 🗂️ Repository Structure
+
+```text
+orcaslicer-combing/
+├── comb_plugin.py               # Main OrcaSlicer Python plugin & G-code post-processor
+├── tests/
+│   └── test_comb_plugin.py      # Standalone / pytest unit test suite
+├── docs/
+│   └── single-wall-combing.jpg  # Single-wall combing preview screenshot
+├── DOCUMENTATION.md             # Feature & architecture overview
+├── CHANGELOG.md                 # Release history
+├── LICENSE                      # Project license
+└── README.md                    # Documentation & installation guide
+```
+
+---
+
+## 🛠️ Development & Testing
+
+Run the test suite with `pytest`:
 
 ```bash
 python -m pytest tests
 ```
 
-If `pytest` is unavailable in the current interpreter, run:
+Or run standalone without `pytest`:
 
 ```bash
 python -c "import runpy; d=runpy.run_path('tests/test_comb_plugin.py'); [d[n]() for n in sorted(d) if n.startswith('test_')]; print('tests passed')"
 ```
 
-## Notes
-
-- This is a **post-processing approximation**, not a full port of CuraEngine's path planner.
-- Because it works from emitted G-code, it has less geometric information than Cura's in-core combing implementation.
-- Best results come from models where wall paths are already well represented in the exported G-code (`;TYPE:` comments present).
+### Notes
+- This is a **post-processing approximation**, not a full port of CuraEngine's in-core path planner.
+- Because it operates on emitted G-code, it has less geometric context than an in-core slicer planner.
+- Best results come from G-code where wall feature comments (`;TYPE:`) are present.
 
 ---
 
