@@ -95,9 +95,11 @@ If you find **orcaslicer-combing** useful for your 3D printing workflow, conside
 
 - **Buy Me a Coffee (@Nandaje)**: [https://buymeacoffee.com/nandaje](https://buymeacoffee.com/nandaje)
 
-### 🐋 Don't Forget to Support the Official OrcaSlicer Team!
-Don't forget to also support the official **[OrcaSlicer Team on Ko-fi](https://ko-fi.com/G2G5IP3CP)** as they continue developing OrcaSlicer and its plugin ecosystem!
+### 🐋 Don't Forget to Support the Official OrcaSlicer & UltiMaker Cura Teams!
+Don't forget to also support the official **[OrcaSlicer Team on Ko-fi](https://ko-fi.com/G2G5IP3CP)** and **[UltiMaker Cura on GitHub Sponsors](https://github.com/sponsors/Ultimaker)** as they continue developing the open-source 3D printing ecosystem!
 
 [![Support OrcaSlicer on Ko-fi](https://img.shields.io/badge/Support_OrcaSlicer_on_Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/G2G5IP3CP)
+[![Sponsor UltiMaker Cura on GitHub](https://img.shields.io/badge/Sponsor_UltiMaker_Cura-EA4AAA?style=for-the-badge&logo=github-sponsors&logoColor=white)](https://github.com/sponsors/Ultimaker)
 
 - **OrcaSlicer Official Ko-fi**: [https://ko-fi.com/G2G5IP3CP](https://ko-fi.com/G2G5IP3CP)
+- **UltiMaker Cura GitHub Sponsors**: [https://github.com/sponsors/Ultimaker](https://github.com/sponsors/Ultimaker)
