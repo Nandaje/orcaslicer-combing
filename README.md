@@ -84,3 +84,20 @@ python -c "import runpy; d=runpy.run_path('tests/test_comb_plugin.py'); [d[n]() 
 ### Special Credits & Upstream Inspiration
 - **[UltiMaker Cura](https://github.com/Ultimaker/Cura)** *(CuraSlicer / CuraEngine)* — Original Combing Mode concept, travel avoidance settings (`retraction_combing`, `travel_avoid_distance`, `max_comb_distance`), and open-source 3D printing foundations.
 - **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** — Python slicing pipeline plugin API (`psGCodePostProcess`), G-code feature tagging, and open-source 3D printing ecosystem.
+
+---
+
+## ☕ Support & Donation
+
+If you find **orcaslicer-combing** useful for your 3D printing workflow, consider supporting ongoing development:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/nandaje)
+
+- **Buy Me a Coffee (@Nandaje)**: [https://buymeacoffee.com/nandaje](https://buymeacoffee.com/nandaje)
+
+### 🐋 Don't Forget to Support the Official OrcaSlicer Team!
+Don't forget to also support the official **[OrcaSlicer Team on Ko-fi](https://ko-fi.com/G2G5IP3CP)** as they continue developing OrcaSlicer and its plugin ecosystem!
+
+[![Support OrcaSlicer on Ko-fi](https://img.shields.io/badge/Support_OrcaSlicer_on_Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/G2G5IP3CP)
+
+- **OrcaSlicer Official Ko-fi**: [https://ko-fi.com/G2G5IP3CP](https://ko-fi.com/G2G5IP3CP)
