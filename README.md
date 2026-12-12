@@ -72,3 +72,15 @@ python -c "import runpy; d=runpy.run_path('tests/test_comb_plugin.py'); [d[n]() 
 - This is a **post-processing approximation**, not a full port of CuraEngine's path planner.
 - Because it works from emitted G-code, it has less geometric information than Cura's in-core combing implementation.
 - Best results come from models where wall paths are already well represented in the exported G-code (`;TYPE:` comments present).
+
+---
+
+## 👥 Contributors & Credits
+
+### Contributors
+- **[@Nandaje](https://github.com/Nandaje)** — Creator & Lead Maintainer
+- **Google Gemini 4 Antigravity** *(Google DeepMind)* — AI Engineering & Maintenance Contributor
+
+### Special Credits & Upstream Inspiration
+- **[UltiMaker Cura](https://github.com/Ultimaker/Cura)** *(CuraSlicer / CuraEngine)* — Original Combing Mode concept, travel avoidance settings (`retraction_combing`, `travel_avoid_distance`, `max_comb_distance`), and open-source 3D printing foundations.
+- **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** — Python slicing pipeline plugin API (`psGCodePostProcess`), G-code feature tagging, and open-source 3D printing ecosystem.
