@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.2] - 2026-12-23
+- Snap travel endpoints to wall segments, not just vertices, and consider both directions on closed walls.
+- Count approach and departure toward the maximum combing distance, preserve inherited travel feed, and keep stationary moves from splitting walls.
+- Added regression tests (16 passing total); the specific tester export and physical-print validation remain pending.
+
 ## [1.1.1] - 2026-12-11
 - Fixed `_WORD_RE` to parse OrcaSlicer's leading-dot floats (e.g., `E.00265`, `E-.255`, `Z.2`, `Z.6`) and strip `;` comments before parsing.
 - Fixed layer parsing to split on `;LAYER_CHANGE` / `;LAYER:` instead of splitting on every Z-hop `G1 Z...` move.
