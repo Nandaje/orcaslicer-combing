@@ -40,7 +40,7 @@
 | :--- | :--- | :--- |
 | `combing_mode` | `all` | `all`, `not_in_outermost_wall`, `off` |
 | `travel_avoid_distance` | `2.0` | Search margin (mm) used when snapping travel endpoints to walls |
-| `max_comb_distance` | `30.0` | Maximum allowed detour length in mm |
+| `max_comb_distance` | `30.0` | Maximum allowed rerouted travel length in mm (including approach and departure) |
 | `min_travel_distance` | `1.5` | Travels shorter than this (mm) are left alone |
 | `z_hop_when_blocked` | `false` | Add a vertical Z-hop if no comb path is found (leave `false` if using OrcaSlicer's Spiral Z-hop) |
 | `z_hop_height` | `0.4` | Z-hop height in mm |
@@ -90,7 +90,7 @@ See [**CHANGELOG.md**](CHANGELOG.md) for full details.
 5. Open **Plugins**, find **Comb Mode (Cura-style)**, and enable it.
 6. Open its **Config** tab and paste the JSON settings above.
 7. Slice and export G-code — the plugin runs automatically during export.
-   - To confirm combing was applied, open the exported `.gcode` in a text editor and search for `; comb` (or `; comb z-hop`).
+   - To confirm combing was applied, open the exported `.gcode` in a text editor and search for `; comb` (or `; comb z-hop`). The regular post-slice preview does not show post-processing changes; reopen the exported G-code to inspect the actual route.
 
 ---
 
