@@ -1,11 +1,11 @@
 # 🐋 orcaslicer-combing (Comb Mode for OrcaSlicer)
 
-[![Plugin Version](https://img.shields.io/badge/Plugin-v1.1.1-29ABE2?style=flat-square)](https://github.com/Nandaje/orcaslicer-combing/blob/main/CHANGELOG.md)
+[![Plugin Version](https://img.shields.io/badge/Plugin-v1.1.2-29ABE2?style=flat-square)](https://github.com/Nandaje/orcaslicer-combing/blob/main/CHANGELOG.md)
 [![For OrcaSlicer](https://img.shields.io/badge/For-OrcaSlicer-009688?style=flat-square)](https://github.com/OrcaSlicer/OrcaSlicer)
 [![Inspired by Cura](https://img.shields.io/badge/Inspired_by-UltiMaker_Cura-0066CC?style=flat-square)](https://github.com/Ultimaker/Cura)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square)](https://www.python.org/)
 
-**orcaslicer-combing (`v1.1.1`)** is a Python G-code post-processing plugin for **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** that brings **[UltiMaker Cura](https://github.com/Ultimaker/Cura)-style Combing Mode** to OrcaSlicer. It hooks into the `psGCodePostProcess` slicing pipeline seam, reconstructs wall polylines per layer from emitted extrusion moves, and reroutes straight travel moves along already-printed walls instead of crossing open spaces.
+**orcaslicer-combing (`v1.1.2`)** is a Python G-code post-processing plugin for **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** that brings **[UltiMaker Cura](https://github.com/Ultimaker/Cura)-style Combing Mode** to OrcaSlicer. It hooks into the `psGCodePostProcess` slicing pipeline seam, reconstructs wall polylines per layer from emitted extrusion moves, and reroutes straight travel moves along already-printed walls instead of crossing open spaces.
 
 > 🧵 **Why `orcaslicer-combing`?**
 > OrcaSlicer has no native combing in its path planner, and **Avoid crossing wall** often still cuts across open spaces on hollow, thin-walled, or 1-wall prints (such as 3D-printed RC plane airfoils). This plugin reroutes travels directly along printed wall paths to prevent stringing and blobs.
@@ -40,7 +40,7 @@
 | :--- | :--- | :--- |
 | `combing_mode` | `all` | `all`, `not_in_outermost_wall`, `off` |
 | `travel_avoid_distance` | `2.0` | Search margin (mm) used when snapping travel endpoints to walls |
-| `max_comb_distance` | `30.0` | Maximum allowed detour length in mm |
+| `max_comb_distance` | `30.0` | Maximum allowed rerouted travel length in mm (including approach and departure) |
 | `min_travel_distance` | `1.5` | Travels shorter than this (mm) are left alone |
 | `z_hop_when_blocked` | `false` | Add a vertical Z-hop if no comb path is found (leave `false` if using OrcaSlicer's Spiral Z-hop) |
 | `z_hop_height` | `0.4` | Z-hop height in mm |
@@ -66,7 +66,8 @@ See [**CHANGELOG.md**](CHANGELOG.md) for full details.
 
 | Plugin Release | Date | Key Highlights |
 | :--- | :--- | :--- |
-| **`v1.1.1`** *(Latest)* | 2026-12-11 | Fixed OrcaSlicer leading-dot float parsing (`E.05`, `Z.2`), fixed Z-hop layer splitting, preserved Z-changing travels/wipes/arcs/`G91`/start-end G-code, added multi-layer unit tests |
+| **`v1.1.2`** *(Latest)* | 2026-12-23 | Improved wall-segment projection, closed-loop routing and travel feed preservation; 16 automated tests passed, print validation pending |
+| `v1.1.1` | 2026-12-11 | Fixed OrcaSlicer leading-dot float parsing (`E.05`, `Z.2`), fixed Z-hop layer splitting, preserved Z-changing travels/wipes/arcs/`G91`/start-end G-code, added multi-layer unit tests |
 | `v1.1.0` | 2026-12-05 | Single-wall fallback for `not_in_outermost_wall`, added `external perimeter` & `thin wall` feature types, added `DOCUMENTATION.md` and single-wall tests |
 | `v1.0.0` | 2026-12-05 | Initial Cura-style G-code post-processing combing plugin for OrcaSlicer (`psGCodePostProcess`) |
 
@@ -90,7 +91,7 @@ See [**CHANGELOG.md**](CHANGELOG.md) for full details.
 5. Open **Plugins**, find **Comb Mode (Cura-style)**, and enable it.
 6. Open its **Config** tab and paste the JSON settings above.
 7. Slice and export G-code — the plugin runs automatically during export.
-   - To confirm combing was applied, open the exported `.gcode` in a text editor and search for `; comb` (or `; comb z-hop`).
+   - To confirm combing was applied, open the exported `.gcode` in a text editor and search for `; comb` (or `; comb z-hop`). The regular post-slice preview does not show post-processing changes; reopen the exported G-code to inspect the actual route.
 
 ---
 
