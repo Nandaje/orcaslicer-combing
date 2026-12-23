@@ -1,11 +1,11 @@
 # 🐋 orcaslicer-combing (Comb Mode for OrcaSlicer)
 
-[![Plugin Version](https://img.shields.io/badge/Plugin-v1.1.1-29ABE2?style=flat-square)](https://github.com/Nandaje/orcaslicer-combing/blob/main/CHANGELOG.md)
+[![Plugin Version](https://img.shields.io/badge/Plugin-v1.1.2-29ABE2?style=flat-square)](https://github.com/Nandaje/orcaslicer-combing/blob/main/CHANGELOG.md)
 [![For OrcaSlicer](https://img.shields.io/badge/For-OrcaSlicer-009688?style=flat-square)](https://github.com/OrcaSlicer/OrcaSlicer)
 [![Inspired by Cura](https://img.shields.io/badge/Inspired_by-UltiMaker_Cura-0066CC?style=flat-square)](https://github.com/Ultimaker/Cura)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square)](https://www.python.org/)
 
-**orcaslicer-combing (`v1.1.1`)** is a Python G-code post-processing plugin for **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** that brings **[UltiMaker Cura](https://github.com/Ultimaker/Cura)-style Combing Mode** to OrcaSlicer. It hooks into the `psGCodePostProcess` slicing pipeline seam, reconstructs wall polylines per layer from emitted extrusion moves, and reroutes straight travel moves along already-printed walls instead of crossing open spaces.
+**orcaslicer-combing (`v1.1.2`)** is a Python G-code post-processing plugin for **[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)** that brings **[UltiMaker Cura](https://github.com/Ultimaker/Cura)-style Combing Mode** to OrcaSlicer. It hooks into the `psGCodePostProcess` slicing pipeline seam, reconstructs wall polylines per layer from emitted extrusion moves, and reroutes straight travel moves along already-printed walls instead of crossing open spaces.
 
 > 🧵 **Why `orcaslicer-combing`?**
 > OrcaSlicer has no native combing in its path planner, and **Avoid crossing wall** often still cuts across open spaces on hollow, thin-walled, or 1-wall prints (such as 3D-printed RC plane airfoils). This plugin reroutes travels directly along printed wall paths to prevent stringing and blobs.
@@ -66,7 +66,8 @@ See [**CHANGELOG.md**](CHANGELOG.md) for full details.
 
 | Plugin Release | Date | Key Highlights |
 | :--- | :--- | :--- |
-| **`v1.1.1`** *(Latest)* | 2026-12-11 | Fixed OrcaSlicer leading-dot float parsing (`E.05`, `Z.2`), fixed Z-hop layer splitting, preserved Z-changing travels/wipes/arcs/`G91`/start-end G-code, added multi-layer unit tests |
+| **`v1.1.2`** *(Latest)* | 2026-12-23 | Improved wall-segment projection, closed-loop routing and travel feed preservation; 16 automated tests passed, print validation pending |
+| `v1.1.1` | 2026-12-11 | Fixed OrcaSlicer leading-dot float parsing (`E.05`, `Z.2`), fixed Z-hop layer splitting, preserved Z-changing travels/wipes/arcs/`G91`/start-end G-code, added multi-layer unit tests |
 | `v1.1.0` | 2026-12-05 | Single-wall fallback for `not_in_outermost_wall`, added `external perimeter` & `thin wall` feature types, added `DOCUMENTATION.md` and single-wall tests |
 | `v1.0.0` | 2026-12-05 | Initial Cura-style G-code post-processing combing plugin for OrcaSlicer (`psGCodePostProcess`) |
 
