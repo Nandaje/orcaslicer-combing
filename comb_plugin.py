@@ -6,7 +6,7 @@
 # name = "Comb Mode (Cura-style)"
 # description = "Approximate Cura combing: rewrites travel moves to follow already-printed wall paths instead of crossing the part. Runs at the G-code post-processing seam."
 # author = "Nandaje"
-# version = "1.1.1"
+# version = "1.1.2"
 # ///
 """Cura-style combing for OrcaSlicer, implemented as a G-code post-processor.
 
