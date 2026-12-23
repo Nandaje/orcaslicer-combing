@@ -139,3 +139,142 @@ G1 X10 Y0 E1
     })
     assert "G1 X0 Y0 Z0.4 F9000" in out  # Z-changing travel must not have Z stripped
     assert stats["combed"] == 0
+
+
+def test_sparse_wall_segments_snap_to_edges_not_vertices():
+    # A long narrow neutral calibration tray; both travel endpoints lie
+    # near the middle of a long edge, far from any emitted vertex.
+    gcode = """G90
+M83
+;LAYER_CHANGE
+;Z:0.2
+G1 Z0.2
+;TYPE:Outer wall
+G1 X100 Y0 E1
+G1 X100 Y10 E1
+G1 X0 Y10 E1
+G1 X0 Y0 E1
+;TYPE:Internal infill
+G1 X20 Y9 E1
+G0 X80 Y9 F9000
+"""
+    out, stats = mod.process_gcode_text(gcode, {
+        **mod.DEFAULT_CONFIG, "max_comb_distance": 600,
+    })
+    assert stats["combed"] == 1
+    assert "G1 X20.000 Y10.000 F9000 ; comb" in out
+    assert "G1 X80.000 Y10.000 F9000 ; comb" in out
+    assert "G1 X80.000 Y9.000 F9000 ; comb" in out
+    assert "G0 X80 Y9 F9000" not in out
+
+
+def test_closed_wall_can_wrap_across_seam():
+    poly = [(0, 0), (100, 0), (100, 10), (0, 10), (0, 0)]
+    path, length = mod.comb_along_polyline(poly, (2, 0), (0, 8))
+    assert abs(length - 10) < 1e-6
+    assert (0, 0) in path
+    assert (100, 0) not in path
+
+
+def test_route_length_includes_approach_and_departure():
+    path, length = mod.comb_along_polyline([(0, 0), (100, 0)], (20, 2), (80, 3))
+    assert abs(length - 65) < 1e-6
+    assert path == [(20, 2), (20, 0), (80, 0), (80, 3)]
+
+
+def test_wall_fragments_are_not_joined_across_real_gaps():
+    poly = [(0, 0), (10, 0), (10, 10)]
+    path, length = mod.comb_along_polyline(poly, (1, 0), (10, 9))
+    assert abs(length - 18) < 1e-6
+    assert (10, 0) in path
+
+
+def test_distant_endpoints_still_skip():
+    assert mod.comb_along_polyline([(0, 0), (100, 0)], (20, 9), (80, 1)) is None
+
+
+def test_rewritten_travel_keeps_inherited_feed():
+    gcode = """M83
+;LAYER_CHANGE
+;Z:0.2
+G1 Z0.2
+;TYPE:Outer wall
+G1 X10 Y0 E1
+G1 X10 Y10 E1 F4321
+;TYPE:Travel
+G0 X0 Y0
+G1 X0 Y1 E1
+"""
+    out, stats = mod.process_gcode_text(gcode, {**mod.DEFAULT_CONFIG, "max_comb_distance": 50})
+    assert stats["combed"] == 1
+    assert all(" F" not in line for line in out.splitlines() if line.endswith("; comb"))
+    assert "G1 X0 Y1 E1" in out
+
+
+def test_stationary_commands_do_not_fragment_wall():
+    gcode = """M83
+;LAYER_CHANGE
+;Z:0.2
+G1 Z0.2
+;TYPE:Outer wall
+G1 X100 Y0 E1
+G1 F1800
+G1 X100 Y10 E1
+G1 X0 Y10 E1
+G1 X0 Y0 E1
+;TYPE:Internal infill
+G1 X20 Y1 E1
+G0 X80 Y9 F9000
+"""
+    out, stats = mod.process_gcode_text(gcode, {**mod.DEFAULT_CONFIG, "max_comb_distance": 600})
+    assert stats["combed"] == 1
+    assert "G1 X20.000 Y0.000 F9000 ; comb" in out
+    assert "G1 X100.000 Y0.000 F9000 ; comb" in out or "G1 X0.000 Y0.000 F9000 ; comb" in out
+
+
+def test_total_route_over_limit_leaves_original():
+    gcode = """M83
+;LAYER_CHANGE
+;Z:0.2
+G1 Z0.2
+;TYPE:Outer wall
+G1 X100 Y0 E1
+G1 X100 Y10 E1
+G1 X0 Y10 E1
+G1 X0 Y0 E1
+;TYPE:Internal infill
+G1 X20 Y9 E1
+G0 X80 Y9 F9000
+"""
+    out, stats = mod.process_gcode_text(gcode, {**mod.DEFAULT_CONFIG, "max_comb_distance": 61})
+    assert stats["combed"] == 0
+    assert "G0 X80 Y9 F9000" in out
+    out, stats = mod.process_gcode_text(gcode, {**mod.DEFAULT_CONFIG, "max_comb_distance": 62})
+    assert stats["combed"] == 1
+
+
+def test_closed_wall_wrap_works_in_reverse():
+    poly = [(0, 0), (100, 0), (100, 10), (0, 10), (0, 0)]
+    path, length = mod.comb_along_polyline(poly, (0, 8), (2, 0))
+    assert abs(length - 10) < 1e-6
+    assert (0, 0) in path
+    assert (100, 0) not in path
+
+
+def test_nonstationary_travels_do_not_bridge_disconnected_wall():
+    gcode = """M83
+;LAYER_CHANGE
+;Z:0.2
+G1 Z0.2
+;TYPE:Outer wall
+G1 X10 Y0 E1
+G0 X40 Y0 F9000
+G1 X50 Y0 E1
+G0 X0 Y0 F9000
+"""
+    layer = mod.parse_gcode(gcode.splitlines())[0]
+    groups = mod.build_wall_polylines(layer)
+    assert groups["outer wall"] == [[(0, 0), (10, 0)], [(40, 0), (50, 0)]]
+    out, stats = mod.process_gcode_text(gcode, {**mod.DEFAULT_CONFIG, "max_comb_distance": 600})
+    assert stats["combed"] == 0
+    assert "G0 X0 Y0 F9000" in out
