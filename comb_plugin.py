@@ -20,7 +20,7 @@ nearest wall polyline.
 Settings (Cura equivalents):
   combing_mode           all | not_in_outermost_wall | off   (retraction_combing)
   travel_avoid_distance  mm, margin kept from walls           (travel_avoid_distance)
-  max_comb_distance      mm, max detour length before giving up
+  max_comb_distance      mm, max total rerouted travel length before giving up
                           (max_comb_distance_with_no_avoid / comb search bound)
   min_travel_distance    mm, travels shorter than this are left alone
                           (retraction_min_travel analog)
@@ -90,35 +90,74 @@ def _poly_len(pts):
     return sum(_dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
 
 
-def _nearest_index(pts, p):
-    best_i, best_d = 0, float("inf")
-    for i, q in enumerate(pts):
-        d = _dist(q, p)
-        if d < best_d:
-            best_d, best_i = d, i
-    return best_i, best_d
+def _project_on_polyline(poly, cumulative, p):
+    """Closest point on an emitted wall segment and its arc-length position."""
+    best = None
+    for i, (a, b) in enumerate(zip(poly, poly[1:])):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = cumulative[i + 1] - cumulative[i]
+        if length <= 1e-9:
+            continue
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy)
+                         / (length * length)))
+        q = (a[0] + t * dx, a[1] + t * dy)
+        d = _dist(p, q)
+        if best is None or d < best[0]:
+            best = (d, cumulative[i] + t * length, q)
+    return best
 
 
 def comb_along_polyline(poly, start, end, max_snap=8.0):
-    """Walk *poly* from the projection of *start* to the projection of *end*.
+    """Walk along the wall between closest segment projections.
 
-    Returns (path, length) or None when either endpoint is farther than
-    *max_snap* from the polyline.
+    For a closed wall, consider both directions across its seam.
+    Return total travel length including approach and departure, or None
+    if either endpoint is too far from the wall.
     """
     if len(poly) < 2:
         return None
-    i0, d0 = _nearest_index(poly, start)
-    i1, d1 = _nearest_index(poly, end)
-    if d0 > max_snap or d1 > max_snap:
+    cumulative = [0.0]
+    for a, b in zip(poly, poly[1:]):
+        cumulative.append(cumulative[-1] + _dist(a, b))
+    total = cumulative[-1]
+    if total <= 1e-9:
         return None
-    if i0 <= i1:
-        walk = poly[i0:i1 + 1]
+    a = _project_on_polyline(poly, cumulative, start)
+    b = _project_on_polyline(poly, cumulative, end)
+    if a is None or b is None or max(a[0], b[0]) > max_snap:
+        return None
+
+    _, s0, q0 = a
+    _, s1, q1 = b
+
+    def between(lo, hi, first, last):
+        return [first] + [p for pos, p in zip(cumulative, poly)
+                          if lo < pos < hi] + [last]
+
+    if s0 <= s1:
+        direct = between(s0, s1, q0, q1)
+        other = (list(reversed(between(0, s0, poly[0], q0)))
+                 + list(reversed(between(s1, total, q1, poly[-1]))))
     else:
-        walk = list(reversed(poly[i1:i0 + 1]))
-    length = _poly_len(walk)
-    if length < 1e-6:
-        return None
-    return [start] + walk + [end], length
+        direct = list(reversed(between(s1, s0, q1, q0)))
+        other = (between(s0, total, q0, poly[-1])
+                 + between(0, s1, poly[0], q1))
+
+    walks = [direct]
+    if _dist(poly[0], poly[-1]) <= 1e-6:
+        walks.append(other)
+    best = None
+    for walk in walks:
+        path = []
+        for point in [start] + walk + [end]:
+            if not path or _dist(path[-1], point) > 1e-9:
+                path.append(point)
+        if len(path) < 2:
+            continue
+        length = _poly_len(path)
+        if best is None or length < best[1]:
+            best = (path, length)
+    return best
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +327,10 @@ def build_wall_polylines(layer):
     current = None
     current_type = None
     for seg in layer.moves:
+        # Feed changes and E-only moves at a stationary XY coordinate do
+        # not break a continuous wall, and must not create zero-length edges.
+        if _dist(seg.start, seg.end) <= 1e-9 and abs(seg.z_before - seg.z_after) <= 1e-6:
+            continue
         is_wall = seg.ftype in WALL_TYPES and seg.kind == "extrude"
         if not is_wall:
             current = None
@@ -358,10 +401,13 @@ def comb_layers(layers, cfg):
                     stats["skipped"] += 1
                 continue
             path, _ = best
-            speed = _extract_feed(seg.line) or 7200.0
+            # A travel with no F inherits the preceding feed. Do not
+            # silently change that modal feed (including for following moves).
+            speed = _extract_feed(seg.line)
+            feed = f" F{speed:.12g}" if speed is not None else ""
             lines = []
             for pt in path[1:]:
-                lines.append(f"G1 X{pt[0]:.3f} Y{pt[1]:.3f} F{speed:.0f} ; comb")
+                lines.append(f"G1 X{pt[0]:.3f} Y{pt[1]:.3f}{feed} ; comb")
             replacements[(li, mi)] = lines
             stats["combed"] += 1
     return stats, replacements
