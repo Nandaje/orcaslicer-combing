@@ -6,7 +6,7 @@
 # name = "Comb Mode (Cura-style)"
 # description = "Approximate Cura combing: rewrites travel moves to follow already-printed wall paths instead of crossing the part. Runs at the G-code post-processing seam."
 # author = "Nandaje"
-# version = "1.1.2"
+# version = "1.1.3"
 # ///
 """Cura-style combing for OrcaSlicer, implemented as a G-code post-processor.
 
@@ -52,6 +52,8 @@ _G91_RE = re.compile(r"^G91\b", re.IGNORECASE)
 _M82_RE = re.compile(r"^M82\b", re.IGNORECASE)
 _M83_RE = re.compile(r"^M83\b", re.IGNORECASE)
 _G92_RE = re.compile(r"^G92\b", re.IGNORECASE)
+
+PLUGIN_VERSION = "1.1.3"
 
 WALL_TYPES = {"external wall", "outer wall", "inner wall", "wall", "perimeter", "external perimeter", "thin wall"}
 OUTER_TYPES = {"external wall", "outer wall", "external perimeter"}
@@ -344,7 +346,7 @@ def build_wall_polylines(layer):
     return groups
 
 
-def comb_layers(layers, cfg):
+def comb_layers(layers, cfg, *, diagnostics=None):
     """Rewrite travel moves in-place. Returns (stats, out_lines per layer index).
 
     out_lines: dict[int, list[str]] — replacement lines for the travel segment
@@ -359,16 +361,25 @@ def comb_layers(layers, cfg):
 
     stats = {"combed": 0, "skipped": 0, "hopped": 0, "too_short": 0}
     replacements = {}
+
+    def record(seg, reason):
+        if diagnostics is not None:
+            diagnostics[seg.src_index] = reason
+
     if mode == "off":
         return stats, replacements
 
     for li, layer in enumerate(layers):
         groups = build_wall_polylines(layer)
         for mi, seg in enumerate(layer.moves):
-            if seg.kind != "travel" or not seg.can_comb:
+            if seg.kind != "travel":
+                continue
+            if not seg.can_comb:
+                record(seg, "ineligible")
                 continue
             if _dist(seg.start, seg.end) < min_travel:
                 stats["too_short"] += 1
+                record(seg, "below_min_travel")
                 continue
             candidates = []
             for ftype, polys in groups.items():
@@ -379,11 +390,13 @@ def comb_layers(layers, cfg):
                 for ftype in OUTER_TYPES:
                     candidates.extend(groups.get(ftype, ()))
             best = None
+            found_projected_route = False
             for poly in candidates:
                 res = comb_along_polyline(poly, seg.start, seg.end,
                                           max_snap=max(avoid * 4, 8.0))
                 if res is None:
                     continue
+                found_projected_route = True
                 path, length = res
                 if length > max_comb:
                     continue
@@ -399,6 +412,10 @@ def comb_layers(layers, cfg):
                     stats["hopped"] += 1
                 else:
                     stats["skipped"] += 1
+                    reason = ("no_wall_candidate" if not candidates else
+                              "over_max_comb_distance" if found_projected_route else
+                              "no_nearby_wall_route")
+                    record(seg, reason)
                 continue
             path, _ = best
             # A travel with no F inherits the preceding feed. Do not
@@ -419,17 +436,39 @@ def _extract_feed(line):
     return float(m.group(1)) if m else None
 
 
-def process_gcode_text(text, cfg):
+def process_gcode_text(text, cfg, *, diagnostic_comments=False):
     """Full pipeline: text in, combed text out. Returns (new_text, stats)."""
     lines = text.splitlines()
     layers = parse_gcode(lines)
-    stats, repl = comb_layers(layers, cfg)
+    diagnostics = {} if diagnostic_comments else None
+    stats, repl = comb_layers(layers, cfg, diagnostics=diagnostics)
 
     out = list(lines)
     for li, layer in enumerate(layers):
         for mi, seg in enumerate(layer.moves):
             if (li, mi) in repl and seg.src_index >= 0:
                 out[seg.src_index] = "\n".join(repl[(li, mi)])
+    if diagnostic_comments:
+        # Comment-only provenance. Keep the original motion commands unchanged.
+        for idx, reason in diagnostics.items():
+            out[idx] = f"; COMB_SKIP {reason}\n" + out[idx]
+        # Log only the known plugin settings, not arbitrary host configuration.
+        effective = {k: cfg.get(k, v) for k, v in DEFAULT_CONFIG.items()}
+        summary = {
+            "version": PLUGIN_VERSION,
+            "settings": effective,
+            "stats": stats,
+            "skip_reasons": {reason: sum(v == reason for v in diagnostics.values())
+                             for reason in sorted(set(diagnostics.values()))},
+        }
+        stamp = "; COMB_PLUGIN " + json.dumps(summary, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        # Preserve OrcaSlicer's generated-by header and header block if present.
+        header_end = next((i + 1 for i, line in enumerate(lines)
+                           if line.strip() == "; HEADER_BLOCK_END"), None)
+        if header_end is None:
+            header_end = next((i + 1 for i, line in enumerate(lines)
+                               if line.lower().startswith("; generated by ")), 0)
+        out.insert(header_end, stamp)
     return "\n".join(out) + "\n", stats
 
 
@@ -465,7 +504,7 @@ try:
             try:
                 with open(ctx.gcode_path, "r", encoding="utf-8", errors="replace") as f:
                     text = f.read()
-                new_text, stats = process_gcode_text(text, merged)
+                new_text, stats = process_gcode_text(text, merged, diagnostic_comments=True)
                 with open(ctx.gcode_path, "w", encoding="utf-8") as f:
                     f.write(new_text)
             except Exception as exc:
